@@ -78,7 +78,13 @@ pub fn zhconv(text: &str, target: &str, wikitext: Option<bool>, rules: Option<St
     let wikitext = wikitext.unwrap_or(false);
     let target = Variant::from_str(target).expect("Unsupported target variant");
     let converter = get_builtin_converter(target);
-    let mut builder = rules.map(|rs| ZhConverterBuilder::new().conv_lines(rs.lines()));
+    // Set target explicitly: omitting it defaults to `Variant::Zh`, for which
+    // `conv_lines` yields no bidirectional pairs (breaking custom rules / CGroups).
+    let mut builder = rules.map(|rs| {
+        ZhConverterBuilder::new()
+            .target(target)
+            .conv_lines(rs.lines())
+    });
     // Entry-point policy (mirrors the `zhconv()` helper): normalize CJK
     // compatibility ideographs first; converters themselves never do by default.
     if wikitext {
