@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Performance:** rewrote `ZhConverter::convert_to` with a single 16-byte unaligned SIMD copy (`u128`) for short targets (<= 16B) with `chunk_slack` capacity padding, contiguous-match (`gap == 0`) `memcpy` bypass, and bounds-checked fallback for long targets.
 - **Capacity policy:** differentiated buffer preallocation between plain text conversions (reserving `(len >> 6).min(512) + 32` headroom based on sub-linear corpus expansion statistics) and MediaWiki wikitext conversions (preallocating `text.len()` without headroom due to syntax tag stripping).
 - **Zero-allocation empty inputs:** all `String`-returning conversion functions return `capacity == 0` for empty inputs without heap allocations; `convert_to_as_wikitext` early-returns before closure heap allocation, builder setup, or regex matching.
+- **Breaking (Python):** fixed `zhconv(text, target, /, wikitext=False)` in `zhconv-pyo3` so `wikitext` defaults to `False` (matching `zhconv_rs.pyi` and other bindings; previously accidentally `True` and positional-only) and accepts keyword usage (`wikitext=True`). `make_converter(base, pairs)` now raises `TypeError` on unknown non-empty `base` variants (`None` and `""` still select no base table) and skips blank lines in rule files.
 
 ## [0.4.2-1] - 2026-09-08
 

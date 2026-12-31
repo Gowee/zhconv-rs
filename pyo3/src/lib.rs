@@ -24,7 +24,7 @@ use ::zhconv::{
 ///
 /// Supported target variants: zh, zh-Hant, zh-Hans, zh-TW, zh-HK, zh-MO, zh-CN, zh-SG, zh-MY.
 #[pyfunction]
-#[pyo3(signature = (text, target, wikitext=true, /))]
+#[pyo3(signature = (text, target, /, wikitext=false))]
 fn zhconv(py: Python<'_>, text: &str, target: &str, wikitext: Option<bool>) -> PyResult<String> {
     py.detach(move || {
         let target = Variant::from_str(target).map_err(|_e| {
@@ -70,9 +70,11 @@ impl ZhConverter {
 #[pyfunction]
 #[pyo3(signature = (base, pairs, /))]
 fn make_converter(py: Python<'_>, base: Option<&str>, pairs: Py<PyAny>) -> PyResult<ZhConverter> {
-    let base = base
-        .and_then(|base| base.try_into().ok())
-        .unwrap_or(Variant::Zh);
+    let base = match base {
+        None | Some("") => Variant::Zh,
+        Some(b) => Variant::from_str(b)
+            .map_err(|_| PyTypeError::new_err(format!("Unsupported target variant: {}", b)))?,
+    };
     let mut builder = ZhConverterBuilder::new()
         .target(base)
         .table(get_builtin_table(base));
@@ -92,7 +94,7 @@ fn make_converter(py: Python<'_>, base: Option<&str>, pairs: Py<PyAny>) -> PyRes
         }
 
         for (i, line) in text.lines().map(|line| line.trim()).enumerate() {
-            if line.starts_with('#') {
+            if line.is_empty() || line.starts_with('#') {
                 continue;
             }
             if let Some((from, to)) = line.split_once(char::is_whitespace) {
