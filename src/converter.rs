@@ -625,9 +625,7 @@ impl<'a> ZhConverter<'a> {
             if right_match.needs_search(last) {
                 right_match = shadowing_automaton
                     .and_then(|shadowing_automaton| {
-                        shadowing_automaton
-                            .leftmost_find_iter(&text[last..])
-                            .next()
+                        shadowing_automaton.leftmost_find_iter(&text[last..]).next()
                     })
                     .map_or(NextMatch::Exhausted, |m| {
                         let (offset, len) = Self::unpack_target_val(m.value());
@@ -647,16 +645,16 @@ impl<'a> ZhConverter<'a> {
                 }
             }
             if left_match.needs_search(last) {
-                left_match = automaton
-                    .leftmost_find_iter(&text[last..])
-                    .next()
-                    .map_or(NextMatch::Exhausted, |m| {
+                left_match = automaton.leftmost_find_iter(&text[last..]).next().map_or(
+                    NextMatch::Exhausted,
+                    |m| {
                         NextMatch::Found(
                             last + m.start(),
                             last + m.end(),
                             self.get_target_word(m.value()),
                         )
-                    });
+                    },
+                );
             }
 
             let (s, e, target_word) = match (left_match.as_found(), right_match.as_found()) {
@@ -1672,7 +1670,10 @@ mod converter_tests {
             .convs([ConvRef(crate::rule::Conv::Asis(String::new()))])
             .build();
         assert!(secondary.automaton.is_none());
-        assert_eq!(base.convert_with_secondary_converter("xa", &secondary), "xb");
+        assert_eq!(
+            base.convert_with_secondary_converter("xa", &secondary),
+            "xb"
+        );
 
         let mut builder = super::ZhConverterBuilder::new().target(crate::Variant::ZhCN);
         builder.adds.insert(String::new(), "x".to_owned());
@@ -1685,12 +1686,23 @@ mod converter_tests {
         // Immediate fast-path when shadowing automaton matches nothing.
         let base = super::ZhConverter::from_pairs([("a", "A"), ("bc", "BC")]);
         let sec = super::ZhConverter::from_pairs([("zzz", "Z")]);
-        assert_eq!(base.convert_with_secondary_converter("a bc a", &sec), "A BC A");
+        assert_eq!(
+            base.convert_with_secondary_converter("a bc a", &sec),
+            "A BC A"
+        );
 
         // Mid-text tail handoff after shadowing automaton exhausts.
         let sec = super::ZhConverter::from_pairs([("a", "X")]);
         assert_eq!(base.convert_with_secondary_converter("a bc", &sec), "X BC");
-        assert_eq!(base.convert_with_secondary_converter("bc a bc", &sec), "BC X BC");
+        assert_eq!(
+            base.convert_with_secondary_converter("bc a bc", &sec),
+            "BC X BC"
+        );
+
+        // Cached left_match past last remains converted when right_match exhausts.
+        let base = super::ZhConverter::from_pairs([("z", "Z")]);
+        let sec = super::ZhConverter::from_pairs([("x", "X")]);
+        assert_eq!(base.convert_with_secondary_converter("x z", &sec), "X Z");
 
         // Partial overlap invalidating cached left_match.
         let base = super::ZhConverter::from_pairs([("bc", "BC"), ("c", "C")]);

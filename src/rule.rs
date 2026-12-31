@@ -239,7 +239,10 @@ impl Conv {
             .into_iter()
             .flatten()
             .filter(|(f, _t)| !f.is_empty()); // filter out emtpy froms that troubles AC
-        let mut maybe_asis = self.as_asis().filter(|s| !s.is_empty()).map(|s| Some((s, s)));
+        let mut maybe_asis = self
+            .as_asis()
+            .filter(|s| !s.is_empty())
+            .map(|s| Some((s, s)));
 
         iter::from_fn(move || {
             if let Some(asis_yielding) = maybe_asis.as_mut() {
@@ -418,8 +421,16 @@ mod tests {
         assert!(Conv::from_str("zh-cn:a;=>zh-cn:b").is_err());
         assert!(Conv::from_str("zh-cn:a; =>zh-cn:b").is_err());
 
+        for invalid in ["X|foo", "T|foo", "H|zh-cn:a;=>zh-cn:b"] {
+            assert!(ConvRule::from_str(invalid).is_err());
+            let fallback = ConvRule::from_str_infallible(invalid);
+            assert!(!fallback.set_title);
+            assert_eq!(
+                fallback.conv.as_ref().and_then(Conv::as_asis),
+                Some(invalid)
+            );
+        }
         assert!(!ConvRule::from_str_infallible("H|=>zh-cn:a").set_title);
-        assert!(!ConvRule::from_str_infallible("foo").set_title);
         let _ = PageRules::from_str("text -{H|=>zh-cn:a}- -{zh-cn:a;=>zh-cn:b}-");
     }
 
@@ -441,6 +452,13 @@ mod tests {
             map.unid.get_conv_pairs(Variant::ZhCN),
             &[("蘋果".to_owned(), "梨".to_owned())]
         );
+
+        let conv = Conv::from_str(" 蘋果 =>zh-cn:梨").unwrap();
+        let map = conv.as_map().expect("expected Conv::Map");
+        assert_eq!(
+            map.unid.get_conv_pairs(Variant::ZhCN),
+            &[("蘋果".to_owned(), "梨".to_owned())]
+        );
     }
 
     #[cfg(any(feature = "mediawiki-cn", feature = "opencc-cn"))]
@@ -454,7 +472,10 @@ mod tests {
             crate::zhconv_mw("text -{=>zh-cn:a}- text", Variant::ZhCN),
             "text =>zh-cn:a text"
         );
-        let _ = crate::zhconv_mw("text -{zh-cn:a;=>zh-cn:b}- text", Variant::ZhCN);
+        assert_eq!(
+            crate::zhconv_mw("text -{zh-cn:a;=>zh-cn:b}- text", Variant::ZhCN),
+            "text zh-cn:a;=>zh-cn:b text"
+        );
         assert_eq!(
             crate::zhconv_mw("hello world-{H|zh-cn:a; =>zh-cn:b}-", Variant::ZhCN),
             "hello worldH|zh-cn:a; =>zh-cn:b"

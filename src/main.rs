@@ -156,6 +156,9 @@ mod tests {
 
     #[test]
     fn parent_dir_handles_bare_filenames() {
+        assert_eq!(parent_dir(Path::new("")), Path::new("."));
+        assert_eq!(parent_dir(Path::new(".")), Path::new("."));
+        assert_eq!(parent_dir(Path::new("..")), Path::new("."));
         assert_eq!(parent_dir(Path::new("foo.txt")), Path::new("."));
         assert_eq!(parent_dir(Path::new("./foo.txt")), Path::new("."));
         assert_eq!(parent_dir(Path::new("a/b.txt")), Path::new("a"));
