@@ -376,16 +376,50 @@ pub trait TruncatedAround {
 impl TruncatedAround for str {
     fn truncated_around(&self, index: usize) -> &Self {
         // Ref: std::str::ceil_char_boundary
-        if index > self.len() {
+        if index >= self.len() {
             self
         } else {
-            let upper_bound = Ord::min(index + 4, self.len());
-            for end in index..upper_bound {
+            // Search up to `self.len()` inclusively: when `index` falls inside the
+            // final multi-byte UTF-8 character, `self.len()` is the only valid ceiling
+            // boundary and an exclusive range `index..upper_bound` would miss it.
+            let upper_bound = Ord::min(index.saturating_add(4), self.len());
+            for end in index..=upper_bound {
                 if self.is_char_boundary(end) {
                     return &self[..end];
                 }
             }
             unreachable!()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TruncatedAround;
+
+    #[test]
+    fn truncated_around_boundaries() {
+        assert_eq!("".truncated_around(0), "");
+        assert_eq!("".truncated_around(10), "");
+        assert_eq!("abc".truncated_around(3), "abc");
+        assert_eq!("abc".truncated_around(usize::MAX), "abc");
+
+        // Trailing 2-byte UTF-8 char
+        assert_eq!("é".truncated_around(1), "é");
+
+        // Trailing 3-byte UTF-8 char
+        assert_eq!("中".truncated_around(0), "");
+        assert_eq!("中".truncated_around(1), "中");
+        assert_eq!("中".truncated_around(2), "中");
+        assert_eq!("中".truncated_around(3), "中");
+
+        // Trailing 4-byte UTF-8 char
+        assert_eq!("🎉".truncated_around(1), "🎉");
+        assert_eq!("🎉".truncated_around(2), "🎉");
+        assert_eq!("🎉".truncated_around(3), "🎉");
+        assert_eq!("🎉".truncated_around(4), "🎉");
+
+        // Mid-string ceiling boundary
+        assert_eq!("鵲飛".truncated_around(1), "鵲");
     }
 }
