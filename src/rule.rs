@@ -85,13 +85,7 @@ impl FromStr for ConvRule {
     type Err = RuleError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let (flags, body) = s.find('|').map_or_else(
-            || ("", s),
-            |i| {
-                let (first, last) = s.split_at(i);
-                (first, &last[1..])
-            },
-        );
+        let (flags, body) = s.split_once('|').unwrap_or(("", s));
         let mut set_title = false;
         let mut action = None;
         let mut output = Some(Output::Normal);
