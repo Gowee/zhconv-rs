@@ -335,10 +335,16 @@ impl FromStr for Conv {
                     // if ampersand, the new & is the new start
                 }
                 b';' => {
-                    if !(ampersand.is_some() && j - ampersand.unwrap() > 1) {
-                        parse_single(&s[i..j])?;
-                        i = j + 1;
+                    // Semicolon terminates an HTML entity (e.g. `&amp;`, `&#59;`);
+                    // `take()` clears `ampersand` so trailing alphanumerics do not
+                    // mask the next real rule separator ';'.
+                    if let Some(amp) = ampersand.take() {
+                        if j - amp > 1 {
+                            continue;
+                        }
                     }
+                    parse_single(&s[i..j])?;
+                    i = j + 1;
                 }
                 _ => {
                     if ampersand.is_some() & !(b'#' == c || char::from(c).is_ascii_alphanumeric()) {
@@ -452,5 +458,29 @@ mod tests {
             crate::zhconv_mw("hello world-{H|zh-cn:a; =>zh-cn:b}-", Variant::ZhCN),
             "hello worldH|zh-cn:a; =>zh-cn:b"
         );
+    }
+
+    #[test]
+    fn html_entity_resets_ampersand_state() {
+        let conv = Conv::from_str("zh-cn:a&amp;b;zh-tw:c").unwrap();
+        let map = conv.as_map().expect("expected Conv::Map");
+        assert_eq!(map.bid.get_text(Variant::ZhCN), Some("a&amp;b"));
+        assert_eq!(map.bid.get_text(Variant::ZhTW), Some("c"));
+
+        let conv = Conv::from_str("zh-cn:a&#59;b;zh-tw:c").unwrap();
+        let map = conv.as_map().expect("expected Conv::Map");
+        assert_eq!(map.bid.get_text(Variant::ZhCN), Some("a&#59;b"));
+        assert_eq!(map.bid.get_text(Variant::ZhTW), Some("c"));
+
+        let conv = Conv::from_str("zh-cn:&amp;&lt;;zh-tw:c").unwrap();
+        let map = conv.as_map().expect("expected Conv::Map");
+        assert_eq!(map.bid.get_text(Variant::ZhCN), Some("&amp;&lt;"));
+        assert_eq!(map.bid.get_text(Variant::ZhTW), Some("c"));
+
+        let conv = Conv::from_str("zh-cn:a&;zh-tw:b;zh-hk:c").unwrap();
+        let map = conv.as_map().expect("expected Conv::Map");
+        assert_eq!(map.bid.get_text(Variant::ZhCN), Some("a&"));
+        assert_eq!(map.bid.get_text(Variant::ZhTW), Some("b"));
+        assert_eq!(map.bid.get_text(Variant::ZhHK), Some("c"));
     }
 }

@@ -207,10 +207,16 @@ impl FromStr for VariantMap<String> {
                     // if ampersand, the new & is the new start
                 }
                 b';' => {
-                    if !(ampersand.is_some() && j - ampersand.unwrap() > 1) {
-                        parse_single(&s[i..j])?;
-                        i = j + 1;
+                    // Semicolon terminates an HTML entity (e.g. `&amp;`, `&#59;`);
+                    // `take()` clears `ampersand` so trailing alphanumerics do not
+                    // mask the next real rule separator ';'.
+                    if let Some(amp) = ampersand.take() {
+                        if j - amp > 1 {
+                            continue;
+                        }
                     }
+                    parse_single(&s[i..j])?;
+                    i = j + 1;
                 }
                 _ => {
                     if ampersand.is_some() & !(b'#' == c || char::from(c).is_ascii_alphanumeric()) {
@@ -271,3 +277,28 @@ macro_rules! match_fallback {
     };
 }
 use match_fallback;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn html_entity_resets_ampersand_state() {
+        let map: VariantMap<String> = "zh-cn:a&amp;b;zh-tw:c".parse().unwrap();
+        assert_eq!(map.get_text(Variant::ZhCN), Some("a&amp;b"));
+        assert_eq!(map.get_text(Variant::ZhTW), Some("c"));
+
+        let map: VariantMap<String> = "zh-cn:a&#59;b;zh-tw:c".parse().unwrap();
+        assert_eq!(map.get_text(Variant::ZhCN), Some("a&#59;b"));
+        assert_eq!(map.get_text(Variant::ZhTW), Some("c"));
+
+        let map: VariantMap<String> = "zh-cn:&amp;&lt;;zh-tw:c".parse().unwrap();
+        assert_eq!(map.get_text(Variant::ZhCN), Some("&amp;&lt;"));
+        assert_eq!(map.get_text(Variant::ZhTW), Some("c"));
+
+        let map: VariantMap<String> = "zh-cn:a&;zh-tw:b;zh-hk:c".parse().unwrap();
+        assert_eq!(map.get_text(Variant::ZhCN), Some("a&"));
+        assert_eq!(map.get_text(Variant::ZhTW), Some("b"));
+        assert_eq!(map.get_text(Variant::ZhHK), Some("c"));
+    }
+}
