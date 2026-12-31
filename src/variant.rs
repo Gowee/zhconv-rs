@@ -122,11 +122,12 @@ impl VariantMap<String> {
     /// Get the pairs of conversion for a target variant
     pub fn get_conv_pairs(&self, target: Variant) -> impl Iterator<Item = (&str, &str)> {
         use Variant::*;
-        // MEDIAWIKI: the code of the reference implementation is too obscure, try to replicate the
-        //            the same behavior based on some tests
+        // MEDIAWIKI: upstream `ZhConverter::getAdditionalManualLevel()` sets
+        // `'zh' => 'disable'`, `'zh-hans'/'zh-hant' => 'unidirectional'`, and
+        // regional variants to `'bidirectional'`. `ConverterRule::generateConvTable()`
+        // only generates bidirectional global pairs for `'bidirectional'` variants.
         let mut it = None;
         match target {
-            // based on tests, the three are only used as fallbacks for regional scripts
             Zh | ZhHant | ZhHans => (),
             _ => {
                 // It won't fallback to Zh finally. So Zh is only used as from?
@@ -164,8 +165,10 @@ impl VariantMap<String> {
 impl VariantMap<Vec<(String, String)>> {
     /// Get the pairs of conversion for a target variant
     pub fn get_conv_pairs(&self, target: Variant) -> &[(String, String)] {
-        // MEDIAWIKI:
-        // unlike inline bid conversion rules, global unid conversion rule has no fallback
+        // MEDIAWIKI: unlike inline bid conversion rules, global unid conversion rules
+        // have no fallback. Upstream also disables unidirectional global rules for
+        // `'zh'` (`'disable'`); here `Variant::Zh` is currently only a no-op downstream
+        // because `ZH_BLANK_CONVERTER.automaton` is `None`.
         self.0.get(&target).map(|p| p.as_slice()).unwrap_or(&[])
     }
 }
