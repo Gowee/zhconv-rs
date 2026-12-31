@@ -190,6 +190,9 @@ impl FromStr for VariantMap<String> {
     fn from_str(s: &str) -> Result<VariantMap<String>, Self::Err> {
         let s = s.trim();
         let mut map = HashMap::new();
+        // TODO: unlike `Conv::from_str` and upstream MediaWiki `ConverterRule::parseRules()`
+        // (which skip only the empty segment between `;;`, e.g. `zh-cn:a;;zh-tw:b`), this
+        // currently returns `Err(())` on empty segments. Revisit with parser error handling.
         // TODO: implement a clean iterator instead
         let mut parse_single = |s: &str| -> Result<(), Self::Err> {
             let (v, t) = s.split_at(s.find(':').ok_or(())?);
