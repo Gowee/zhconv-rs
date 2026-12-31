@@ -586,44 +586,80 @@ impl<'a> ZhConverter<'a> {
             output.reserve(anticipated_extension);
         }
 
+        #[derive(Copy, Clone)]
+        enum NextMatch<'a> {
+            Unsearched,
+            Found(usize, usize, &'a str),
+            Exhausted,
+        }
+        impl<'a> NextMatch<'a> {
+            #[inline(always)]
+            fn needs_search(self, last: usize) -> bool {
+                match self {
+                    Self::Unsearched => true,
+                    Self::Found(s, _, _) => s < last,
+                    Self::Exhausted => false,
+                }
+            }
+
+            #[inline(always)]
+            fn as_found(self) -> Option<(usize, usize, &'a str)> {
+                match self {
+                    Self::Found(s, e, w) => Some((s, e, w)),
+                    _ => None,
+                }
+            }
+        }
+
         // let mut cnt = HashMap::<usize, usize>::new();
         let mut last = 0;
-        let mut left_match: Option<(usize, usize, &str)> = None;
-        let mut right_match: Option<(usize, usize, &str)> = None;
+        let mut left_match = NextMatch::Unsearched;
+        let mut right_match = if shadowing_automaton.is_some() {
+            NextMatch::Unsearched
+        } else {
+            NextMatch::Exhausted
+        };
 
         while last < text.len() {
             // leftmost-longest matching
-            if left_match.is_none() || left_match.unwrap().0 < last {
-                let m = automaton.leftmost_find_iter(&text[last..]).next();
-                left_match = m.map(|m| {
-                    (
-                        last + m.start(),
-                        last + m.end(),
-                        self.get_target_word(m.value()),
-                    )
-                });
+            if right_match.needs_search(last) {
+                right_match = shadowing_automaton
+                    .and_then(|shadowing_automaton| {
+                        shadowing_automaton
+                            .leftmost_find_iter(&text[last..])
+                            .next()
+                    })
+                    .map_or(NextMatch::Exhausted, |m| {
+                        let (offset, len) = Self::unpack_target_val(m.value());
+                        let bytes = shadowing_target_words.as_bytes();
+                        let slice = bytes
+                            .get(offset..offset + len)
+                            .expect("shadowing target word slice out of table bounds");
+                        // SAFETY: `shadowing_target_words` contains valid UTF-8 strings
+                        // in a `VarZeroSlice<str, Index32>`. The packed `(offset, len)` slices out
+                        // an exact word boundary, guaranteeing that `slice` is valid UTF-8.
+                        let target_word = unsafe { std::str::from_utf8_unchecked(slice) };
+                        NextMatch::Found(last + m.start(), last + m.end(), target_word)
+                    });
+                if matches!(right_match, NextMatch::Exhausted) && shadowed_source_words.is_empty() {
+                    self.convert_to(&text[last..], output);
+                    return;
+                }
             }
-            if right_match.is_none() || right_match.unwrap().0 < last {
-                right_match = shadowing_automaton.and_then(|shadowing_automaton| {
-                    shadowing_automaton
-                        .leftmost_find_iter(&text[last..])
-                        .next()
-                        .map(|m| {
-                            let (offset, len) = Self::unpack_target_val(m.value());
-                            let bytes = shadowing_target_words.as_bytes();
-                            let slice = bytes
-                                .get(offset..offset + len)
-                                .expect("shadowing target word slice out of table bounds");
-                            // SAFETY: `shadowing_target_words` contains valid UTF-8 strings
-                            // in a `VarZeroSlice<str, Index32>`. The packed `(offset, len)` slices out
-                            // an exact word boundary, guaranteeing that `slice` is valid UTF-8.
-                            let target_word = unsafe { std::str::from_utf8_unchecked(slice) };
-                            (last + m.start(), last + m.end(), target_word)
-                        })
-                });
+            if left_match.needs_search(last) {
+                left_match = automaton
+                    .leftmost_find_iter(&text[last..])
+                    .next()
+                    .map_or(NextMatch::Exhausted, |m| {
+                        NextMatch::Found(
+                            last + m.start(),
+                            last + m.end(),
+                            self.get_target_word(m.value()),
+                        )
+                    });
             }
 
-            let (s, e, target_word) = match (left_match, right_match) {
+            let (s, e, target_word) = match (left_match.as_found(), right_match.as_found()) {
                 (Some(a), Some(b)) if a.0 > b.0 || (a.0 == b.0 && a.1 <= b.1) => b, // shadowed: pick a word in shadowing automaton
                 (None, Some(b)) => b,                                               // ditto
                 (Some(a), _) => {
@@ -1642,5 +1678,60 @@ mod converter_tests {
         builder.adds.insert(String::new(), "x".to_owned());
         assert!(builder.build_mapping().is_empty());
         assert!(builder.build().automaton.is_none());
+    }
+
+    #[test]
+    fn test_convert_to_with_exhausted_and_tail_handoff() {
+        // Immediate fast-path when shadowing automaton matches nothing.
+        let base = super::ZhConverter::from_pairs([("a", "A"), ("bc", "BC")]);
+        let sec = super::ZhConverter::from_pairs([("zzz", "Z")]);
+        assert_eq!(base.convert_with_secondary_converter("a bc a", &sec), "A BC A");
+
+        // Mid-text tail handoff after shadowing automaton exhausts.
+        let sec = super::ZhConverter::from_pairs([("a", "X")]);
+        assert_eq!(base.convert_with_secondary_converter("a bc", &sec), "X BC");
+        assert_eq!(base.convert_with_secondary_converter("bc a bc", &sec), "BC X BC");
+
+        // Partial overlap invalidating cached left_match.
+        let base = super::ZhConverter::from_pairs([("bc", "BC"), ("c", "C")]);
+        let sec = super::ZhConverter::from_pairs([("ab", "AB")]);
+        assert_eq!(base.convert_with_secondary_converter("abc", &sec), "ABC");
+
+        // Removal (`shadowed_source_words`) remains enforced after right_match exhausts.
+        let base = super::ZhConverterBuilder::new()
+            .target(crate::Variant::ZhCN)
+            .conv_pairs([("foo", "bar"), ("x", "y")])
+            .build();
+        assert_eq!(
+            base.convert_as_wikitext_extended("x foo-{-|foo=>zh-cn:bar;}--{H|x=>zh-cn:X}- foo"),
+            "X foo foo"
+        );
+
+        // Left exhausted while right matches repeatedly (linear scaling).
+        let base = super::ZhConverter::from_pairs([("zzz", "Z")]);
+        let sec = super::ZhConverter::from_pairs([("a", "b")]);
+        assert_eq!(
+            base.convert_with_secondary_converter(&"a".repeat(20_000), &sec),
+            "b".repeat(20_000)
+        );
+    }
+
+    #[cfg(any(feature = "mediawiki-cn", feature = "opencc-cn"))]
+    #[test]
+    fn test_zhconv_mw_exhausted_linear_scaling() {
+        assert_eq!(
+            crate::zhconv_mw(
+                &format!("-{{H|a=>zh-cn:b}}-{}", "a".repeat(50_000)),
+                crate::Variant::ZhCN
+            ),
+            "b".repeat(50_000)
+        );
+        assert_eq!(
+            crate::zhconv_mw(
+                &format!("-{{H|不存在的词=>zh-cn:X}}-{}", "麵".repeat(20_000)),
+                crate::Variant::ZhCN
+            ),
+            "面".repeat(20_000)
+        );
     }
 }
