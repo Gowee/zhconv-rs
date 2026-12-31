@@ -76,7 +76,7 @@ impl ConvRule {
             action: None,
             output: Some(Output::Normal),
             conv: Some(Conv::Asis(s.to_owned())),
-            set_title: true,
+            set_title: false,
         })
     }
 }
@@ -418,7 +418,8 @@ mod tests {
         assert!(Conv::from_str("zh-cn:a;=>zh-cn:b").is_err());
         assert!(Conv::from_str("zh-cn:a; =>zh-cn:b").is_err());
 
-        let _ = ConvRule::from_str_infallible("H|=>zh-cn:a");
+        assert!(!ConvRule::from_str_infallible("H|=>zh-cn:a").set_title);
+        assert!(!ConvRule::from_str_infallible("foo").set_title);
         let _ = PageRules::from_str("text -{H|=>zh-cn:a}- -{zh-cn:a;=>zh-cn:b}-");
     }
 
