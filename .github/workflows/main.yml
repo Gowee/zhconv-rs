@@ -48,6 +48,11 @@ jobs:
           manylinux: auto
           command: build
           args: --release --sdist -o pyo3/dist --find-interpreter -m pyo3/Cargo.toml
+      - name: Test wheel and .pyi stub parity
+        run: |
+          python3 -m venv /tmp/pyo3-test
+          /tmp/pyo3-test/bin/pip install --no-deps pyo3/dist/*.whl
+          /tmp/pyo3-test/bin/python -m unittest discover -s pyo3/tests -v
 
   build-typst:
     needs: build-main

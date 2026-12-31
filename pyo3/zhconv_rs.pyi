@@ -1,4 +1,4 @@
-from typing import Optional, Union, Literal, Sequence, Tuple, TextIO, Callable
+from typing import Optional, Union, Literal, Sequence, Tuple, TextIO
 
 # TODO: case-insensitive literal
 ZhVariant = Union[
@@ -26,24 +26,27 @@ def zhconv(
 ) -> str:
     pass
 
+class ZhConverter:
+    def __call__(self, text: str) -> str: ...
+
 def make_converter(
     base: Optional[Union[ZhVariant, Literal[""]]],
     pairs: Union[Sequence[Tuple[str, str]], str, TextIO],
     /,
-) -> Callable[[str], str]:
+) -> ZhConverter:
     pass
 
-def normalize_cjk_compat(text: str) -> str:
+def normalize_cjk_compat(text: str, /) -> str:
     pass
 
-def is_hans(text: str) -> bool:
+def is_hans(text: str, /) -> bool:
     pass
 
-def is_hans_confidence(text: str) -> float:
+def is_hans_confidence(text: str, /) -> float:
     pass
 
-def infer_variant(text: str) -> ZhVariant:
+def infer_variant(text: str, /) -> ZhVariant:
     pass
 
-def infer_variant_confidence(text: str) -> Sequence[Tuple[ZhVariant, float]]:
+def infer_variant_confidence(text: str, /) -> Sequence[Tuple[ZhVariant, float]]:
     pass
