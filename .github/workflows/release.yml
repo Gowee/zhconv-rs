@@ -36,7 +36,7 @@ jobs:
             binext: ""
             platform: linux-arm64
           - target: x86_64-apple-darwin
-            os: macos-14
+            os: macos-15
             cargo: cargo
             binext: ""
             platform: darwin-x64
