@@ -1305,6 +1305,7 @@ impl<'t> ZhConverterBuilder<'t> {
         );
         mapping.extend(
             adds.iter()
+                .filter(|(from, _to)| !from.is_empty())
                 .filter(|(from, _to)| !removes.contains_key(from.as_str()))
                 .map(|(from, to)| (from.to_owned(), to.to_owned())),
         );
@@ -1611,5 +1612,31 @@ mod converter_tests {
             bid.convert_as_wikitext_extended("二極體-{-|zh-hans:二极管; zh-hant:二極體}-"),
             "二极体"
         );
+    }
+
+    #[test]
+    fn test_empty_asis_conv_does_not_hang_or_poison() {
+        struct ConvRef(crate::rule::Conv);
+        impl AsRef<crate::rule::Conv> for ConvRef {
+            fn as_ref(&self) -> &crate::rule::Conv {
+                &self.0
+            }
+        }
+
+        let base = super::ZhConverterBuilder::new()
+            .target(crate::Variant::ZhCN)
+            .conv_pairs([("a", "b")])
+            .build();
+        let secondary = super::ZhConverterBuilder::new()
+            .target(crate::Variant::ZhCN)
+            .convs([ConvRef(crate::rule::Conv::Asis(String::new()))])
+            .build();
+        assert!(secondary.automaton.is_none());
+        assert_eq!(base.convert_with_secondary_converter("xa", &secondary), "xb");
+
+        let mut builder = super::ZhConverterBuilder::new().target(crate::Variant::ZhCN);
+        builder.adds.insert(String::new(), "x".to_owned());
+        assert!(builder.build_mapping().is_empty());
+        assert!(builder.build().automaton.is_none());
     }
 }

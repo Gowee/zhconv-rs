@@ -239,7 +239,7 @@ impl Conv {
             .into_iter()
             .flatten()
             .filter(|(f, _t)| !f.is_empty()); // filter out emtpy froms that troubles AC
-        let mut maybe_asis = self.as_asis().map(|s| Some((s, s)));
+        let mut maybe_asis = self.as_asis().filter(|s| !s.is_empty()).map(|s| Some((s, s)));
 
         iter::from_fn(move || {
             if let Some(asis_yielding) = maybe_asis.as_mut() {
@@ -482,5 +482,12 @@ mod tests {
         assert_eq!(map.bid.get_text(Variant::ZhCN), Some("a&"));
         assert_eq!(map.bid.get_text(Variant::ZhTW), Some("b"));
         assert_eq!(map.bid.get_text(Variant::ZhHK), Some("c"));
+    }
+
+    #[test]
+    fn empty_asis_yields_no_conv_pairs() {
+        let conv = Conv::Asis(String::new());
+        assert!(conv.get_conv_pairs(Variant::ZhCN).next().is_none());
+        assert_eq!(conv.get_text_by_target(Variant::ZhCN), Some(""));
     }
 }
