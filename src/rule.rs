@@ -306,26 +306,22 @@ impl FromStr for Conv {
         let mut parse_single = |s: &str| -> Result<(), Self::Err> {
             if s.trim().is_empty() {
                 return Ok(());
-            };
-            let (left, right) = s.find("=>").map_or_else(
-                || (None, s),
-                |i| {
-                    assert!(0 < i && i < s.len());
-                    let (first, last) = s.split_at(i);
-                    (Some(first), &last[2..])
-                },
-            );
-            let (variant, to) = right.split_at(right.find(':').ok_or(())?);
-            let to = &to[1..]; // strip ":"
-            let variant = variant.trim().parse::<Variant>().map_err(|_| ())?;
-            if let Some(from) = left {
+            }
+            // Match MediaWiki's ConverterRule::parseRules(): split on ':' first so
+            // '=>' inside a target value (e.g. `zh-cn:a=>b`) stays literal, then
+            // split the header on '=>' for unidirectional (`from=>variant:to`) rules.
+            let (head, to) = s.split_once(':').ok_or(())?;
+            if let Some((from, variant)) = head.split_once("=>") {
+                let from = from.trim();
                 if from.is_empty() {
-                    return Err(()); // e.g. {EMPTY}=>zh:foobar
+                    return Err(()); // e.g. `=>zh:foobar` or ` =>zh:foobar`
                 }
+                let variant = variant.trim().parse::<Variant>().map_err(|_| ())?;
                 unid.entry(variant)
                     .or_insert_with(Vec::new)
                     .push((from.to_owned(), to.to_owned()));
             } else {
+                let variant = head.trim().parse::<Variant>().map_err(|_| ())?;
                 bid.insert(variant, to.to_owned());
             }
             Ok(())
@@ -400,4 +396,61 @@ pub fn extract_rules<'s>(
         let rule = m.as_str();
         ConvRule::from_str(&rule[2..rule.len() - 2])
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pagerules::PageRules;
+
+    #[test]
+    fn empty_unid_source_does_not_panic() {
+        for input in ["=>zh-cn:a", " =>zh-cn:a", "=>"] {
+            let conv = Conv::from_str(input).expect("falls back to Asis");
+            assert_eq!(conv.as_asis(), Some(input.trim()));
+        }
+        assert!(Conv::from_str("zh-cn:a;=>zh-cn:b").is_err());
+        assert!(Conv::from_str("zh-cn:a; =>zh-cn:b").is_err());
+
+        let _ = ConvRule::from_str_infallible("H|=>zh-cn:a");
+        let _ = PageRules::from_str("text -{H|=>zh-cn:a}- -{zh-cn:a;=>zh-cn:b}-");
+    }
+
+    #[test]
+    fn split_colon_before_arrow_and_trim_from() {
+        let conv = Conv::from_str("zh-cn:a=>b").unwrap();
+        let map = conv.as_map().expect("expected Conv::Map");
+        assert_eq!(map.bid.get_text(Variant::ZhCN), Some("a=>b"));
+        assert!(map.unid.is_empty());
+
+        let conv = Conv::from_str("zh-cn:a=>zh-tw:b").unwrap();
+        let map = conv.as_map().expect("expected Conv::Map");
+        assert_eq!(map.bid.get_text(Variant::ZhCN), Some("a=>zh-tw:b"));
+        assert!(map.unid.is_empty());
+
+        let conv = Conv::from_str("zh-hk:橘; zh-tw:芭樂; 蘋果=>zh-cn:梨;").unwrap();
+        let map = conv.as_map().expect("expected Conv::Map");
+        assert_eq!(
+            map.unid.get_conv_pairs(Variant::ZhCN),
+            &[("蘋果".to_owned(), "梨".to_owned())]
+        );
+    }
+
+    #[cfg(any(feature = "mediawiki-cn", feature = "opencc-cn"))]
+    #[test]
+    fn zhconv_mw_empty_unid_source_regression() {
+        assert_eq!(
+            crate::zhconv_mw("text -{H|=>zh-cn:a}- text", Variant::ZhCN),
+            "text  text"
+        );
+        assert_eq!(
+            crate::zhconv_mw("text -{=>zh-cn:a}- text", Variant::ZhCN),
+            "text =>zh-cn:a text"
+        );
+        let _ = crate::zhconv_mw("text -{zh-cn:a;=>zh-cn:b}- text", Variant::ZhCN);
+        assert_eq!(
+            crate::zhconv_mw("hello world-{H|zh-cn:a; =>zh-cn:b}-", Variant::ZhCN),
+            "hello worldH|zh-cn:a; =>zh-cn:b"
+        );
+    }
 }
