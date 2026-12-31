@@ -18,7 +18,7 @@ use ::zhconv::{
 /// Convert text to a target Chinese variant using pre-built converters, which are loaded
 /// automatically on demand.
 ///
-/// If `wikitext` is `True`, the MediaWiki conversion syntax such as `-{foo...bar}-` is supported,
+/// If `wikitext` is `True` (default: `False`), the MediaWiki conversion syntax such as `-{foo...bar}-` is supported,
 /// while performance may degrade. The implementation is not fully compliant with the MediaWiki
 /// LanguageConverter system. Check the project's README for more info.
 ///

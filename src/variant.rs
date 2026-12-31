@@ -167,8 +167,9 @@ impl VariantMap<Vec<(String, String)>> {
     pub fn get_conv_pairs(&self, target: Variant) -> &[(String, String)] {
         // MEDIAWIKI: unlike inline bid conversion rules, global unid conversion rules
         // have no fallback. Upstream also disables unidirectional global rules for
-        // `'zh'` (`'disable'`); here `Variant::Zh` is currently only a no-op downstream
-        // because `ZH_BLANK_CONVERTER.automaton` is `None`.
+        // `'zh'` (`'disable'`); here built-in `zhconv_mw(..., Variant::Zh)` is currently
+        // only a no-op downstream because `ZH_BLANK_CONVERTER.automaton` is `None`
+        // (custom builders targeting `Variant::Zh` still receive unidirectional pairs).
         self.0.get(&target).map(|p| p.as_slice()).unwrap_or(&[])
     }
 }
@@ -191,8 +192,8 @@ impl FromStr for VariantMap<String> {
         let s = s.trim();
         let mut map = HashMap::new();
         // TODO: unlike `Conv::from_str` and upstream MediaWiki `ConverterRule::parseRules()`
-        // (which skip only the empty segment between `;;`, e.g. `zh-cn:a;;zh-tw:b`), this
-        // currently returns `Err(())` on empty segments. Revisit with parser error handling.
+        // (which skip empty/whitespace-only `;`-separated segments, e.g. `zh-cn:a;;zh-tw:b`),
+        // this currently returns `Err(())` on empty segments. Revisit with parser error handling.
         // TODO: implement a clean iterator instead
         let mut parse_single = |s: &str| -> Result<(), Self::Err> {
             let (v, t) = s.split_at(s.find(':').ok_or(())?);

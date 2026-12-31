@@ -21,11 +21,15 @@ ZhVariant = Union[
     Literal["zh-my"],
 ]
 
-def zhconv(text: str, target: ZhVariant, wikitext: bool = False) -> str:
+def zhconv(
+    text: str, target: ZhVariant, /, wikitext: Optional[bool] = False
+) -> str:
     pass
 
 def make_converter(
-    base: Optional[ZhVariant], rules: Union[Sequence[Tuple[str, str]], str, TextIO]
+    base: Optional[Union[ZhVariant, Literal[""]]],
+    pairs: Union[Sequence[Tuple[str, str]], str, TextIO],
+    /,
 ) -> Callable[[str], str]:
     pass
 
