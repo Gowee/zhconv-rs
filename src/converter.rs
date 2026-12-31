@@ -824,6 +824,8 @@ impl<'a> ZhConverter<'a> {
                 };
                 self.convert_to(text, output)
             });
+        // FIXME: when `secondary_converter_builder.is_some()` and `apply_global_rules` is false,
+        // this still parses and applies global rules from `text` via `PageRules` below.
         if secondary_converter_builder.is_some() || apply_global_rules {
             // build a secondary automaton from global rules specified in wikitext
             let mut builder = secondary_converter_builder.take().unwrap_or_default();
@@ -831,6 +833,8 @@ impl<'a> ZhConverter<'a> {
                 panic!("The secondary converter builder should not load conversion tables");
             }
             // let mut shadowing_pairs = HashMap::new();
+            // TODO: respect `skip_html_code_blocks` here so global rules inside
+            // `<script>`/`<style>`/`<code>`/`<pre>` blocks are not applied.
             let global_rules_in_page = PageRules::from_str(text).expect("infallible");
             for ca in global_rules_in_page.as_conv_actions() {
                 match ca.is_add() {
