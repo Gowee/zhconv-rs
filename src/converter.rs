@@ -628,7 +628,7 @@ impl<'a> ZhConverter<'a> {
                 (None, Some(b)) => b,                                               // ditto
                 (Some(a), _) => {
                     // not shadowed: pick a word in original automaton
-                    if shadowed_source_words.contains(a.2) {
+                    if shadowed_source_words.contains(&text[a.0..a.1]) {
                         // source word is disabled: skip one char and re-search
                         //
                         // NOTE: In case there are two rules like `{abcd -> foo, abc -> bar}`,
@@ -1578,5 +1578,38 @@ mod converter_tests {
         c.convert_to_as_wikitext("", &mut out_to, &mut None, false, false, None);
         assert_eq!(out_to, "");
         assert_eq!(out_to.capacity(), 0);
+    }
+
+    #[test]
+    fn test_global_remove_checks_source_not_target() {
+        let converter = super::ZhConverterBuilder::new()
+            .target(crate::Variant::ZhCN)
+            .conv_pairs([("foo", "bar"), ("baz", "foo")])
+            .build();
+
+        // Unidirectional removal must disable matching the source word `foo`
+        // (previously failed because `shadowed_source_words` was checked against
+        // the target word `"bar"` instead of the source `"foo"`).
+        assert_eq!(
+            converter.convert_as_wikitext_extended("foo-{-|foo=>zh-cn:bar;}-"),
+            "foo"
+        );
+
+        // Removing source `foo` must not suppress an unrelated rule `baz -> foo`
+        // whose target happens to equal `"foo"`.
+        assert_eq!(
+            converter.convert_as_wikitext_extended("baz-{-|foo=>zh-cn:bar;}-"),
+            "foo"
+        );
+
+        // Bidirectional removal still disables the phrase rule and falls back to chars.
+        let bid = super::ZhConverterBuilder::new()
+            .target(crate::Variant::ZhCN)
+            .conv_pairs([("二極體", "二极管"), ("極", "极"), ("體", "体")])
+            .build();
+        assert_eq!(
+            bid.convert_as_wikitext_extended("二極體-{-|zh-hans:二极管; zh-hant:二極體}-"),
+            "二极体"
+        );
     }
 }
