@@ -136,9 +136,29 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+fn parent_dir(path: &Path) -> &Path {
+    path.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+}
+
 #[allow(clippy::or_fun_call)]
 fn tempfile_for(path: &Path) -> io::Result<NamedTempFile> {
     TempFileBuilder::new()
         .prefix(path.file_stem().unwrap_or(OsStr::new(".zhconvtmp")))
-        .tempfile_in(path.parent().unwrap_or(Path::new(".")))
+        .tempfile_in(parent_dir(path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parent_dir;
+    use std::path::Path;
+
+    #[test]
+    fn parent_dir_handles_bare_filenames() {
+        assert_eq!(parent_dir(Path::new("foo.txt")), Path::new("."));
+        assert_eq!(parent_dir(Path::new("./foo.txt")), Path::new("."));
+        assert_eq!(parent_dir(Path::new("a/b.txt")), Path::new("a"));
+        assert_eq!(parent_dir(Path::new("/foo.txt")), Path::new("/"));
+    }
 }
